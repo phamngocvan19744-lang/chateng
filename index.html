@@ -45,7 +45,7 @@ function setting(name, question) {
   }
   return v;
 }
-const API = setting('api', 'Dán link web app (kết thúc bằng /exec)');
+const API = setting('api', 'https://script.google.com/macros/s/AKfycbyoiXS6KBshOmZib_g0Axa1JZ7ppHxnxSz_xcQijFxDW8LhyQFlK_77v2ijJVq7nbF-/exec');
 const KEY = setting('key', 'Nhập mật khẩu (KEY)');
 async function call(fn, ...args) {
   const res = await fetch(API, { method: 'POST', body: JSON.stringify({ key: KEY, fn: fn, args: args }) });
