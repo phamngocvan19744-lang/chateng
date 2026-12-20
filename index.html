@@ -45,7 +45,7 @@ function setting(name, question) {
   }
   return v;
 }
-const API = 'https://script.google.com/macros/s/AKfycbyoiXS6KBshOmZib_g0Axa1JZ7ppHxnxSz_xcQijFxDW8LhyQFlK_77v2ijJVq7nbF-/exec';
+const API = setting('api', 'https://script.google.com/macros/s/AKfycbyoiXS6KBshOmZib_g0Axa1JZ7ppHxnxSz_xcQijFxDW8LhyQFlK_77v2ijJVq7nbF-/exec');
 const KEY = setting('key', 'Nhập mật khẩu (KEY)');
 async function call(fn, ...args) {
   const res = await fetch(API, { method: 'POST', body: JSON.stringify({ key: KEY, fn: fn, args: args }) });
@@ -149,9 +149,14 @@ $('mic').onclick = () => {
   if (window.speechSynthesis) speechSynthesis.cancel();
   rec = new SR();
   rec.lang = 'en-US';
-  rec.onresult = e => $('text').value = e.results[0][0].transcript;
+  rec.interimResults = true;
+  let heard = false;
+  rec.onresult = e => { heard = true; $('text').value = Array.from(e.results).map(r => r[0].transcript).join(' '); };
   rec.onerror = e => add('Lỗi mic: ' + e.error + '. Kiểm tra quyền micro của trình duyệt.');
-  rec.onend = () => { rec = null; $('mic').textContent = '🎤'; };
+  rec.onend = () => {
+    rec = null; $('mic').textContent = '🎤';
+    if (!heard) add('Chưa nghe thấy giọng nói. Hãy bấm 🎤, đợi 1 giây rồi nói to và rõ.');
+  };
   $('mic').textContent = '⏹';
   rec.start();
 };
