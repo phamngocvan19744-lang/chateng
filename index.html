@@ -68,6 +68,30 @@ function say(t) {
   u.lang = 'en-US'; u.rate = 0.85;
   speechSynthesis.speak(u);
 }
+function sayAll(lines) {
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  lines.forEach((t, n) => {
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = 'en-US'; u.rate = 0.85; u.pitch = n % 2 ? 0.9 : 1.2; // chẵn: bot, lẻ: bạn
+    speechSynthesis.speak(u);
+  });
+}
+function showModel(box, list) {
+  box.textContent = 'Hội thoại mẫu';
+  const lines = [];
+  list.forEach(s => {
+    [['🤖 ' + s.en + ' (' + s.vi + ')', s.en], ['🧑 ' + s.sample, s.sample]].forEach(p => {
+      const d = document.createElement('div');
+      d.textContent = p[0];
+      box.appendChild(d);
+      lines.push(p[1]);
+    });
+  });
+  button(box, '🔊 Nghe cả hội thoại', () => sayAll(lines));
+  button(box, '⏹ Dừng', () => window.speechSynthesis && speechSynthesis.cancel());
+  $('chat').scrollTop = $('chat').scrollHeight;
+}
 function add(text, me) {
   const d = document.createElement('div');
   d.className = 'msg' + (me ? ' me' : '');
@@ -112,6 +136,13 @@ function send() {
 function finish() {
   active = false;
   const msg = add('Đang lưu kết quả…');
+  const done = steps, mine = answers.slice();
+  const box = add('Bạn muốn làm gì tiếp? ');
+  box.appendChild(document.createElement('br'));
+  button(box, '📖 Xem hội thoại mẫu', () => showModel(box, done));
+  button(box, '🔊 Nghe hội thoại mẫu', () => sayAll(done.flatMap(s => [s.en, s.sample])));
+  button(box, '🔊 Nghe lại bài của tôi', () => sayAll(done.flatMap((s, n) => [s.en, mine[n] || s.sample])));
+  button(box, '⏹ Dừng', () => window.speechSynthesis && speechSynthesis.cancel());
   call('saveResult', topicId, correct, steps.length, answers)
     .then(h => {
       msg.textContent = 'Xong bài! Đúng ngay lần đầu: ' + correct + '/' + steps.length;
