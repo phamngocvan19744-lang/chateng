@@ -36,6 +36,7 @@
 <div id="chat"></div>
 <footer>
   <input id="text" placeholder="Trả lời bằng tiếng Anh" autocomplete="off">
+  <button id="lang" title="Ngôn ngữ mic: EN = tiếng Anh, VI = tiếng Việt">EN</button>
   <button id="mic" title="Nói">🎤</button>
   <button id="hint">Gợi ý</button>
   <button id="send">Gửi</button>
@@ -87,6 +88,7 @@ function ask() {
   button(box, 'Nghĩa', e => { e.target.replaceWith(document.createTextNode(s.vi)); });
   say(s.en);
 }
+const VI = /[ăâêôơưđĂÂÊÔƠƯĐàáãìíòóõùúý\u1EA0-\u1EF9]/;
 const clean = s => ' ' + s.toLowerCase().replace(/’/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
 
 function send() {
@@ -95,6 +97,11 @@ function send() {
   const s = steps[i];
   $('text').value = '';
   add(t, true);
+  if (VI.test(t)) {
+    add('Bạn đang dùng tiếng Việt. Câu tiếng Anh mẫu: ' + s.sample + ' (thử nói lại bằng tiếng Anh nhé)');
+    say(s.sample);
+    return;
+  }
   const ok = s.keys.some(k => clean(t).includes(clean(k)));
   if (!ok && ++tries < 2) { add('Thử lại nhé. Gợi ý: ' + s.hint); return; }
   if (ok) { if (!tries) correct++; add('👍 Tốt lắm! Một cách nói khác: ' + s.sample); }
@@ -147,13 +154,14 @@ $('saveCfg').onclick = () => {
 
 // Micro: nói xong, chữ hiện trong ô trả lời, kiểm tra rồi bấm Gửi
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
+let rec = null, viMode = false;
+$('lang').onclick = () => { viMode = !viMode; $('lang').textContent = viMode ? 'VI' : 'EN'; };
 $('mic').onclick = () => {
   if (!SR) { add('Trình duyệt này không hỗ trợ mic. Hãy dùng Chrome hoặc Safari.'); return; }
   if (rec) { rec.stop(); return; }
   if (window.speechSynthesis) speechSynthesis.cancel();
   rec = new SR();
-  rec.lang = 'en-US';
+  rec.lang = viMode ? 'vi-VN' : 'en-US';
   rec.interimResults = true;
   let heard = false;
   rec.onresult = e => { heard = true; $('text').value = Array.from(e.results).map(r => r[0].transcript).join(' '); };
