@@ -14,6 +14,7 @@
   h1{font-size:20px;margin:0 0 8px}
   select,input,button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #8aa0b5;background:var(--card);color:var(--ink)}
   select{max-width:70%}
+  [hidden]{display:none!important}
   #chat{flex:1;overflow-y:auto;padding:12px}
   .msg{background:var(--card);padding:10px 14px;border-radius:14px;margin:0 0 10px;width:fit-content;max-width:88%}
   .me{background:var(--me);color:#fff;margin-left:auto}
@@ -24,9 +25,14 @@
 </head>
 <body>
 <header>
-  <h1>English Daily Chat <span id="streak"></span></h1>
+  <h1>English Daily Chat <span id="streak"></span> <button id="cfg" title="Cài đặt">⚙</button></h1>
   <select id="topic"></select> <button id="start">Bắt đầu</button>
 </header>
+<div id="setup" hidden style="padding:12px;display:grid;gap:8px">
+  <input id="u" placeholder="Link web app (kết thúc bằng /exec)">
+  <input id="k" type="password" placeholder="Mật khẩu (KEY)">
+  <button id="saveCfg">Lưu</button>
+</div>
 <div id="chat"></div>
 <footer>
   <input id="text" placeholder="Trả lời bằng tiếng Anh" autocomplete="off">
@@ -36,25 +42,18 @@
 </footer>
 <script>
 // Gọi Google Sheet qua Apps Script (link và mật khẩu chỉ lưu trên máy bạn)
-function setting(name, question) {
-  let v = '';
-  try { v = localStorage.getItem(name) || ''; } catch (e) {}
-  if (!v) {
-    v = (prompt(question) || '').trim();
-    try { localStorage.setItem(name, v); } catch (e) {}
-  }
-  return v;
-}
-const API = setting('api', 'https://script.google.com/macros/s/AKfycbyoiXS6KBshOmZib_g0Axa1JZ7ppHxnxSz_xcQijFxDW8LhyQFlK_77v2ijJVq7nbF-/exec');
-const KEY = setting('key', 'Nhập mật khẩu (KEY)');
+function load(n) { try { return localStorage.getItem(n) || ''; } catch (e) { return ''; } }
+let API = load('api'), KEY = load('key');
 async function call(fn, ...args) {
-  const res = await fetch(API, { method: 'POST', body: JSON.stringify({ key: KEY, fn: fn, args: args }) });
+  let res;
+  try { res = await fetch(API, { method: 'POST', body: JSON.stringify({ key: KEY, fn: fn, args: args }) }); }
+  catch (e) { $('setup').hidden = false; throw new Error('Không kết nối được tới link API'); }
   let out;
   try { out = await res.json(); }
   catch (e) { out = { error: 'Link API trả về trang web, hãy kiểm tra link /exec và quyền "Bất kỳ ai"' }; }
   if (out.error) {
-    try { localStorage.removeItem('api'); localStorage.removeItem('key'); } catch (e) {}
-    throw new Error(out.error + ' (tải lại trang để nhập lại)');
+    $('setup').hidden = false;
+    throw new Error(out.error + ' (nhập lại ở khung phía trên)');
   }
   return out.data;
 }
@@ -131,14 +130,20 @@ $('send').onclick = send;
 $('text').onkeydown = e => { if (e.key === 'Enter') send(); };
 $('hint').onclick = () => { if (active) add('Gợi ý: ' + steps[i].hint); };
 
-call('getHome')
+$('cfg').onclick = () => { $('u').value = API; $('setup').hidden = false; };
+$('saveCfg').onclick = () => {
+  API = $('u').value.replace(/\s/g, ''); KEY = $('k').value.trim();
+  try { localStorage.setItem('api', API); localStorage.setItem('key', KEY); } catch (e) {}
+  location.reload();
+};
+(API && KEY ? call('getHome') : Promise.reject(new Error('Hãy nhập link /exec và mật khẩu ở khung phía trên')))
   .then(h => {
     h.topics.forEach(t => $('topic').add(new Option(t.level + ' · ' + t.name, t.id)));
     $('topic').value = h.today;
     $('streak').textContent = '🔥 ' + h.streak + ' ngày';
     add('Chủ đề hôm nay đã được chọn sẵn. Bấm "Bắt đầu" nhé!');
   })
-  .catch(e => add('Lỗi: ' + e.message));
+  .catch(e => { $('setup').hidden = false; add('Lỗi: ' + e.message); });
 
 // Micro: nói xong, chữ hiện trong ô trả lời, kiểm tra rồi bấm Gửi
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
