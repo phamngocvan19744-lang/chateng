@@ -27,7 +27,7 @@
 </head>
 <body>
 <header>
-  <h1>English Daily Chat <span id="streak"></span> <button id="cfg" title="Cài đặt">⚙</button></h1>
+  <h1>English Daily Chat <span id="streak"></span> <button id="cfg" title="Cài đặt">⚙</button> <button id="diag" title="Kiểm tra mic">🩺</button></h1>
   <select id="topic"></select> <button id="start">Bắt đầu</button> <button id="speak">🗣 Luyện nói</button>
 </header>
 <div id="setup" hidden style="padding:12px;display:grid;gap:8px">
@@ -260,6 +260,56 @@ $('speak').onclick = () => {
   call('startLesson', $('topic').value)
     .then(r => { loading = false; $('chat').textContent = ''; if (r.length) practice(r); else add('Chủ đề này chưa có câu nào.'); })
     .catch(e => { loading = false; add('Không tải được bài: ' + e.message); });
+};
+$('diag').onclick = async () => {
+  active = false;
+  $('chat').textContent = '';
+  const log = t => add(t);
+  log('🩺 KIỂM TRA MIC' + '\nHTTPS: ' + (window.isSecureContext ? 'có' : 'KHÔNG') +
+      '\nHỗ trợ nhận giọng nói: ' + (SR ? 'có' : 'KHÔNG') +
+      '\nThiết bị: ' + ((/Android|iPhone|iPad/.exec(navigator.userAgent) || ['Máy tính'])[0]) +
+      '\nTrình duyệt: ' + ((/(SamsungBrowser|CocCoc|Edg|Firefox|Chrome|Safari)/.exec(navigator.userAgent) || ['?'])[0]));
+  $('chat').lastChild.style.whiteSpace = 'pre-line';
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const an = ctx.createAnalyser();
+    ctx.createMediaStreamSource(st).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    let max = 0;
+    log('Bước 1 (4 giây): hãy nói "hello hello" thật to.');
+    const t0 = Date.now();
+    await new Promise(res => {
+      const tick = () => {
+        an.getByteTimeDomainData(buf);
+        buf.forEach(v => { max = Math.max(max, Math.abs(v - 128)); });
+        if (Date.now() - t0 < 4000) requestAnimationFrame(tick); else res();
+      };
+      tick();
+    });
+    st.getTracks().forEach(t => t.stop());
+    ctx.close();
+    log(max > 8 ? '✅ Bước 1: micro thu được âm thanh.' : '⚠️ Bước 1: mở được micro nhưng gần như im lặng. Kiểm tra micro bị tắt tiếng, bị che, hoặc chọn nhầm thiết bị.');
+  } catch (e) {
+    log('❌ Bước 1: không mở được micro (' + e.name + '). Hãy cho phép micro cho trang này rồi thử lại.');
+    return;
+  }
+  if (!SR) { log('❌ Bước 2: trình duyệt không có chức năng nhận giọng nói. Hãy dùng Chrome hoặc Safari.'); return; }
+  log('Bước 2: hãy nói 1 câu tiếng Anh, ví dụ "I like coffee".');
+  const r = new SR(), ev = new Set();
+  r.lang = 'en-US'; r.interimResults = true;
+  ['start', 'audiostart', 'soundstart', 'speechstart', 'result', 'error', 'end'].forEach(n => r.addEventListener(n, e => {
+    ev.add(n);
+    log('• ' + n + (n === 'error' ? ': ' + e.error : '') + (n === 'result' ? ': ' + e.results[0][0].transcript : ''));
+    if (n === 'end') {
+      log(ev.has('result') ? '✅ Nhận giọng nói hoạt động bình thường.'
+        : ev.has('error') ? '❌ Có lỗi: xem dòng "error" ở trên.'
+        : !ev.has('audiostart') ? '❌ Chức năng nhận giọng nói không lấy được âm thanh (thiếu quyền hoặc micro bị app khác chiếm).'
+        : !ev.has('soundstart') ? '⚠️ Không nghe thấy tiếng nói. Hãy nói to và gần micro hơn.'
+        : '❌ Máy nghe thấy tiếng nhưng dịch vụ nhận giọng nói không trả chữ. Thường do thiếu "Dịch vụ giọng nói của Google" (Android), trình duyệt không phải Chrome/Safari, hoặc mạng bị chặn. Hãy dùng mic trên bàn phím điện thoại.');
+    }
+  }));
+  try { r.start(); } catch (e) { log('❌ Không bật được: ' + e.message); }
 };
 $('send').onclick = send;
 $('text').onkeydown = e => { if (e.key === 'Enter') send(); };
