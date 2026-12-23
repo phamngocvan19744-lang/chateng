@@ -28,7 +28,7 @@
 <body>
 <header>
   <h1>English Daily Chat <span id="streak"></span> <button id="cfg" title="Cài đặt">⚙</button> <button id="diag" title="Kiểm tra mic">🩺</button></h1>
-  <select id="topic"></select> <button id="start">Bắt đầu</button> <button id="speak">🗣 Luyện nói</button>
+  <select id="topic"></select> <button id="start">Bắt đầu</button> <button id="speak">🗣 Luyện nói</button> <button id="auto" title="Tự gửi câu trả lời khi nói xong"></button>
 </header>
 <div id="setup" hidden style="padding:12px;display:grid;gap:8px">
   <input id="u" placeholder="Link web app (kết thúc bằng /exec)">
@@ -332,7 +332,10 @@ $('saveCfg').onclick = () => {
 
 // Micro: nói xong, chữ hiện trong ô trả lời, kiểm tra rồi bấm Gửi
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, viMode = false;
+let rec = null, viMode = false, auto = load('auto') !== '0';
+const showAuto = () => { $('auto').textContent = '⚡ Tự gửi: ' + (auto ? 'Bật' : 'Tắt'); };
+$('auto').onclick = () => { auto = !auto; try { localStorage.setItem('auto', auto ? '1' : '0'); } catch (e) {} showAuto(); };
+showAuto();
 $('lang').onclick = () => { viMode = !viMode; $('lang').textContent = viMode ? 'VI' : 'EN'; };
 $('mic').onclick = () => {
   if (!SR) { add('Trình duyệt này không hỗ trợ mic. Hãy dùng Chrome hoặc Safari.'); return; }
@@ -348,6 +351,7 @@ $('mic').onclick = () => {
   rec.onend = () => {
     rec = null; $('mic').textContent = '🎤'; $('text').placeholder = 'Trả lời bằng tiếng Anh';
     if (!heard) add('Chưa nghe thấy giọng nói. Hãy bấm 🎤, đợi 1 giây rồi nói to và rõ.');
+    else if (auto && $('text').value.trim()) send();
   };
   $('mic').textContent = '⏹';
   rec.start();
