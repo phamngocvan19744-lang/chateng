@@ -109,17 +109,29 @@ function compare(target, said) {
   }
   return { a: a, hit: hit, score: a.length ? Math.round(100 * hit.size / a.length) : 0 };
 }
+const ERR = {
+  'not-allowed': 'Chưa cấp quyền micro. Bấm biểu tượng ổ khóa cạnh địa chỉ → Micro → Cho phép, rồi tải lại trang.',
+  'service-not-allowed': 'Trình duyệt đang chặn nhận giọng nói. Hãy dùng Chrome hoặc Safari bản mới, và bật Siri/Google giọng nói.',
+  'no-speech': 'Không nghe thấy tiếng. Hãy nói ngay khi thấy chữ "Đang nghe".',
+  'audio-capture': 'Không tìm thấy micro trên thiết bị.',
+  'network': 'Dịch vụ nhận giọng nói cần internet. Kiểm tra mạng, tắt VPN rồi thử lại.'
+};
 let prec = null;
-function listen(done) {
+function listen(done, live) {
   if (!SR) { add('Trình duyệt này không hỗ trợ mic. Hãy dùng Chrome hoặc Safari.'); return false; }
   if (window.speechSynthesis) speechSynthesis.cancel();
   const r = new SR();
-  let text = '';
+  let text = '', failed = false;
   r.lang = 'en-US';
-  r.onresult = e => { text = Array.from(e.results).map(x => x[0].transcript).join(' '); };
-  r.onerror = e => add('Lỗi mic: ' + e.error);
-  r.onend = () => { prec = null; done(text); };
-  prec = r; r.start();
+  r.interimResults = true;
+  r.onstart = () => live('🎙 Đang nghe, hãy nói...');
+  r.onresult = e => { text = Array.from(e.results).map(x => x[0].transcript).join(' '); live('🎙 ' + text); };
+  r.onerror = e => { failed = true; add(ERR[e.error] || 'Lỗi mic: ' + e.error); };
+  r.onend = () => { prec = null; done(text, failed); };
+  prec = r;
+  setTimeout(() => {
+    try { r.start(); } catch (err) { add('Không bật được mic: ' + err.message); prec = null; done('', true); }
+  }, 350); // chờ giọng đọc tắt hẳn rồi mới bật mic
   return true;
 }
 function practice(list) {
@@ -142,9 +154,9 @@ function practice(list) {
     button(box, '🐢 Nghe chậm', () => say(s.sample, 0.55));
     const mic = button(box, '🎤 Nói', () => {
       if (prec) { prec.stop(); return; }
-      if (listen(text => {
+      if (listen((text, failed) => {
         mic.textContent = '🎤 Nói lại';
-        if (!text) { out.textContent = 'Chưa nghe thấy giọng nói, hãy thử lại.'; return; }
+        if (!text) { out.textContent = failed ? '' : 'Chưa nghe thấy giọng nói, hãy thử lại.'; return; }
         const c = compare(s.sample, text);
         out.textContent = '';
         c.a.forEach((w, k) => {
@@ -160,7 +172,7 @@ function practice(list) {
         best = Math.max(best, c.score);
         if (!nextBtn) nextBtn = button(box, 'Tiếp theo ➡', () => { total += best; n++; step(); });
         $('chat').scrollTop = $('chat').scrollHeight;
-      })) mic.textContent = '⏹ Dừng';
+      }, msg => { out.textContent = msg; })) mic.textContent = '⏹ Dừng';
     });
     say(s.sample);
   };
@@ -281,9 +293,10 @@ $('mic').onclick = () => {
   rec.interimResults = true;
   let heard = false;
   rec.onresult = e => { heard = true; $('text').value = Array.from(e.results).map(r => r[0].transcript).join(' '); };
-  rec.onerror = e => add('Lỗi mic: ' + e.error + '. Kiểm tra quyền micro của trình duyệt.');
+  rec.onstart = () => { $('text').placeholder = '🎙 Đang nghe, hãy nói...'; };
+  rec.onerror = e => add(ERR[e.error] || 'Lỗi mic: ' + e.error);
   rec.onend = () => {
-    rec = null; $('mic').textContent = '🎤';
+    rec = null; $('mic').textContent = '🎤'; $('text').placeholder = 'Trả lời bằng tiếng Anh';
     if (!heard) add('Chưa nghe thấy giọng nói. Hãy bấm 🎤, đợi 1 giây rồi nói to và rõ.');
   };
   $('mic').textContent = '⏹';
