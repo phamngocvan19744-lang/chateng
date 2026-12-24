@@ -120,18 +120,29 @@ let prec = null;
 function listen(done, live) {
   if (!SR) { add('Trình duyệt này không hỗ trợ mic. Hãy dùng Chrome hoặc Safari.'); return false; }
   if (window.speechSynthesis) speechSynthesis.cancel();
-  const r = new SR();
-  let text = '', failed = false;
-  r.lang = 'en-US';
-  r.interimResults = true;
-  r.onstart = () => live('🎙 Đang nghe, hãy nói...');
-  r.onresult = e => { text = Array.from(e.results).map(x => x[0].transcript).join(' '); live('🎙 ' + text); };
-  r.onerror = e => { failed = true; add(ERR[e.error] || 'Lỗi mic: ' + e.error); };
-  r.onend = () => { prec = null; done(text, failed); };
-  prec = r;
-  setTimeout(() => {
-    try { r.start(); } catch (err) { add('Không bật được mic: ' + err.message); prec = null; done('', true); }
-  }, 350); // chờ giọng đọc tắt hẳn rồi mới bật mic
+  if (prec) { try { prec.abort(); } catch (e) {} prec = null; }
+  let tries = 0;
+  const begin = () => {
+    const r = new SR();
+    let text = '', failed = false, aborted = false;
+    r.lang = 'en-US';
+    r.interimResults = true;
+    r.onstart = () => live('🎙 Đang nghe, hãy nói...');
+    r.onresult = e => { text = Array.from(e.results).map(x => x[0].transcript).join(' '); live('🎙 ' + text); };
+    r.onerror = e => {
+      if (e.error === 'aborted') { aborted = true; return; } // bị ngắt (thường do giọng đọc): thử lại im lặng
+      failed = true; add(ERR[e.error] || 'Lỗi mic: ' + e.error);
+    };
+    r.onend = () => {
+      if (aborted && !text && !failed && tries++ < 2) { setTimeout(begin, 700); return; }
+      prec = null;
+      done(text, failed || (aborted && !text));
+      if (aborted && !text) add('Mic bị ngắt giữa chừng. Hãy bấm 🎤 và thử lại.');
+    };
+    prec = r;
+    try { r.start(); } catch (err) { prec = null; add('Không bật được mic: ' + err.message); done('', true); }
+  };
+  setTimeout(begin, 600); // chờ giọng đọc tắt hẳn rồi mới bật mic
   return true;
 }
 function practice(list) {
@@ -170,7 +181,7 @@ function practice(list) {
           (c.score >= 80 ? '👏 Rất tốt!' : c.score >= 50 ? '👍 Khá, thử lại để cao hơn.' : '💪 Nghe lại rồi thử nữa nhé.');
         out.appendChild(note);
         best = Math.max(best, c.score);
-        if (!nextBtn) nextBtn = button(box, 'Tiếp theo ➡', () => { total += best; n++; step(); });
+        if (!nextBtn) nextBtn = button(box, 'Tiếp theo ➡', () => { if (window.speechSynthesis) speechSynthesis.cancel(); total += best; n++; step(); });
         $('chat').scrollTop = $('chat').scrollHeight;
       }, msg => { out.textContent = msg; })) mic.textContent = '⏹ Dừng';
     });
